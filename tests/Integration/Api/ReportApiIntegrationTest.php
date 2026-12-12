@@ -6,6 +6,7 @@ namespace LapostaApi\Tests\Integration\Api;
 
 use LapostaApi\Exception\ApiException;
 use LapostaApi\Laposta;
+use LapostaApi\Query\ReportListQuery;
 use LapostaApi\Tests\Integration\BaseIntegrationTestCase;
 
 class ReportApiIntegrationTest extends BaseIntegrationTestCase
@@ -90,5 +91,14 @@ class ReportApiIntegrationTest extends BaseIntegrationTestCase
             $this->assertArrayHasKey('campaign_id', $reportData);
             $this->assertArrayHasKey('opened_ratio', $reportData);
         }
+    }
+
+    public function testPageReports(): void
+    {
+        $page = $this->laposta->reportApi()->page(ReportListQuery::create()->withLimit(1));
+
+        $this->assertLessThanOrEqual(1, count($page->items()));
+        $this->assertSame(1, $page->pagination()['limit']);
+        $this->assertSame($page->hasMore(), $page->nextCursor() !== null);
     }
 }

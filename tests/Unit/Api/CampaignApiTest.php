@@ -9,7 +9,10 @@ use DateTimeInterface;
 use GuzzleHttp\Psr7\Response;
 use LapostaApi\Api\CampaignApi;
 use LapostaApi\Query\CampaignHistoryQuery;
+use LapostaApi\Query\CampaignListQuery;
 use LapostaApi\Result\HistoryResult;
+use LapostaApi\Result\PageResult;
+use LapostaApi\Type\CampaignStatus;
 use LapostaApi\Type\SortOrder;
 
 class CampaignApiTest extends BaseTestCase
@@ -360,5 +363,58 @@ class CampaignApiTest extends BaseTestCase
             ['email' => $email],
             $responseData,
         );
+    }
+
+    public function testGetAllCampaignsWithStatusFilter(): void
+    {
+        $responseData = ['data' => [['campaign' => ['campaign_id' => 'campaign123']]]];
+
+        $this->executeApiTest(
+            fn() => $this->campaignApi->all(CampaignListQuery::create()->withStatus(CampaignStatus::DRAFT)),
+            200,
+            $responseData,
+            'GET',
+            '/campaign',
+            null,
+            $responseData,
+            expectedQueryParams: ['status' => 'draft'],
+        );
+
+        parse_str($this->history[0]['request']->getUri()->getQuery(), $queryParams);
+        $this->assertSame(['status' => 'draft'], $queryParams);
+    }
+
+    public function testGetAllCampaignsWithoutQuerySendsNoQuery(): void
+    {
+        $this->mockHandler->append(new Response(200, [], json_encode(['data' => []])));
+
+        $this->campaignApi->all();
+
+        $this->assertSame('', $this->history[0]['request']->getUri()->getQuery());
+    }
+
+    public function testCampaignPageNextKeepsStatusAndAddsCursor(): void
+    {
+        $this->mockHandler->append(
+            new Response(200, [], json_encode([
+                'pagination' => ['limit' => 100, 'has_more' => true, 'next_cursor' => 'opaque-cursor-1'],
+                'data' => [['campaign' => ['campaign_id' => 'campaign123']]],
+            ])),
+            new Response(200, [], json_encode([
+                'pagination' => ['limit' => 100, 'has_more' => false, 'next_cursor' => null],
+                'data' => [['campaign' => ['campaign_id' => 'campaign456']]],
+            ])),
+        );
+
+        $firstResult = $this->campaignApi->page(CampaignListQuery::create()->withStatus('sent'));
+        $secondResult = $firstResult->next();
+
+        $this->assertInstanceOf(PageResult::class, $secondResult);
+        $this->assertSame([['campaign' => ['campaign_id' => 'campaign456']]], $secondResult->items());
+
+        parse_str($this->history[0]['request']->getUri()->getQuery(), $firstParams);
+        parse_str($this->history[1]['request']->getUri()->getQuery(), $secondParams);
+        $this->assertSame(['status' => 'sent', 'limit' => '100'], $firstParams);
+        $this->assertSame(['cursor' => 'opaque-cursor-1', 'status' => 'sent'], $secondParams);
     }
 }

@@ -8,6 +8,8 @@ use LapostaApi\Exception\ApiException;
 use LapostaApi\Exception\ClientException;
 use LapostaApi\Http\StreamFactory;
 use LapostaApi\Laposta;
+use LapostaApi\Query\CursorQueryParametersInterface;
+use LapostaApi\Result\PageResult;
 use LapostaApi\Type\ContentType;
 use Psr\Http\Client\ClientExceptionInterface;
 use Psr\Http\Message\RequestInterface;
@@ -16,6 +18,12 @@ use Psr\Http\Message\UriInterface;
 
 abstract class BaseApi
 {
+    /**
+     * Page size sent by the `page()` methods when the query sets neither a limit nor a cursor.
+     * This is the default page size of the API.
+     */
+    public const DEFAULT_PAGE_LIMIT = 100;
+
     /**
      * Constructor method to initialize the Laposta instance.
      *
@@ -120,7 +128,9 @@ abstract class BaseApi
 
         // Define default headers
         $defaultHeaders = [
-            'Authorization' => 'Basic ' . base64_encode($this->laposta->getApiKey() . ':'),
+            'Authorization' => 'Basic ' . base64_encode(
+                $this->laposta->getApiKey() . ':' . $this->getBasicAuthPassword()
+            ),
             'User-Agent' => 'laposta-php-' . Laposta::VERSION,
             'X-Laposta-Client-User-Agent' => json_encode([
                 'bindings_version' => Laposta::VERSION,
@@ -231,6 +241,46 @@ abstract class BaseApi
                 $e,
             );
         }
+    }
+
+    /**
+     * Request one page of a cursor-paginated listing.
+     *
+     * The listing endpoints only return pages when the request carries `limit` or `cursor`,
+     * so `DEFAULT_PAGE_LIMIT` is sent when the query sets neither.
+     *
+     * @param CursorQueryParametersInterface $query The listing query, with its filters and pagination.
+     * @param array<string, int|string> $fixedQueryParams Query parameters that are not part of the query
+     *                                                    object, such as `list_id`.
+     * @param \Closure(CursorQueryParametersInterface): PageResult $fetchNext Fetches the next page.
+     *
+     * @return PageResult The requested page.
+     * @throws ApiException
+     * @throws ClientException
+     * @throws \JsonException
+     */
+    protected function requestPage(
+        CursorQueryParametersInterface $query,
+        array $fixedQueryParams,
+        \Closure $fetchNext,
+    ): PageResult {
+        $queryParams = array_merge($fixedQueryParams, $query->toQueryParams());
+        if (!array_key_exists('limit', $queryParams) && !array_key_exists('cursor', $queryParams)) {
+            $queryParams['limit'] = self::DEFAULT_PAGE_LIMIT;
+        }
+
+        $response = $this->sendRequest('GET', queryParams: $queryParams);
+
+        return new PageResult($response, $query, $fetchNext);
+    }
+
+    /**
+     * The password of the Basic authentication: the account id set on the Laposta instance
+     * (for a partner API key), or empty for the API key of an account.
+     */
+    protected function getBasicAuthPassword(): string
+    {
+        return $this->laposta->getAccountId() ?? '';
     }
 
     /**

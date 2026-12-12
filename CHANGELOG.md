@@ -5,6 +5,24 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.5.0] - 2026-12-12
+
+### Added
+
+- `LabelApi` (`Laposta::labelApi()`) for the labels of a list: `all()`, `get()`, `create()`, `update()` (rename, recolor) and `delete()` with an optional `force` for a label that is still in use.
+- `AutomationApi` (`Laposta::automationApi()`): `all()` with an optional `AutomationStatus` filter, `get()`, and the actions `start()`, `stop()` and `refresh()` (activate the changes of an active automation).
+- `PartnerApi` (`Laposta::partnerApi()`) with `accounts()`, and partner API key support: set the account to work in with the new `accountId` constructor argument or `Laposta::setAccountId()`; it is sent as the Basic authentication password.
+- Filters, ordering and cursor pagination for the listings: `MemberListQuery` (state, label, search, `order_by`, order), `CampaignListQuery` (status) and `ReportListQuery`, accepted by `MemberApi::all()`, `CampaignApi::all()` and `ReportApi::all()`.
+- `MemberApi::page()`, `CampaignApi::page()` and `ReportApi::page()`, returning a `PageResult` with `items()`, `hasMore()`, `nextCursor()` and `next()`.
+- `MemberState`, `CampaignStatus` and `AutomationStatus` enums.
+- `ApiException::getErrorDetails()` for the `details` of an error, such as where a label is still in use or why an automation could not be started.
+- Examples for labels, labels of a member (`add_labels`, `remove_labels`), automations, paging through members and partner accounts.
+
+### Changed
+
+- `HistoryResult` now extends `PageResult`; its public methods are unchanged.
+- `MemberApi::all()`, `CampaignApi::all()` and `ReportApi::all()` take an optional query; without one they send the same request as before.
+
 ## [2.4.0] - 2026-05-19
 
 ### Added

@@ -7,7 +7,10 @@ namespace LapostaApi\Tests\Unit\Api;
 use GuzzleHttp\Psr7\Response;
 use LapostaApi\Api\MemberApi;
 use LapostaApi\Query\MemberHistoryQuery;
+use LapostaApi\Query\MemberListQuery;
 use LapostaApi\Result\HistoryResult;
+use LapostaApi\Result\PageResult;
+use LapostaApi\Type\MemberState;
 use LapostaApi\Type\SortOrder;
 
 class MemberApiTest extends BaseTestCase
@@ -386,5 +389,135 @@ class MemberApiTest extends BaseTestCase
 
         // Additional verification for this test
         $this->assertCount(2, $result['data']);
+    }
+
+    public function testGetAllMembersWithQuery(): void
+    {
+        $responseData = [
+            'pagination' => ['limit' => 2, 'has_more' => false, 'next_cursor' => null],
+            'data' => [['member' => ['member_id' => 'member123']]],
+        ];
+        $query = MemberListQuery::create()
+            ->withState(MemberState::ACTIVE)
+            ->withLabel('Customer')
+            ->withSearch('example.net')
+            ->withOrderBy('email')
+            ->withOrder(SortOrder::DESC)
+            ->withLimit(2);
+
+        $this->executeApiTest(
+            fn() => $this->memberApi->all($this->listId, $query),
+            200,
+            $responseData,
+            'GET',
+            '/member',
+            null,
+            $responseData,
+            expectedQueryParams: [
+                'list_id' => $this->listId,
+                'state' => 'active',
+                'label' => 'Customer',
+                'search' => 'example.net',
+                'order_by' => 'email',
+                'order' => 'desc',
+                'limit' => '2',
+            ],
+        );
+    }
+
+    public function testGetAllMembersWithoutQuerySendsOnlyListId(): void
+    {
+        $this->mockHandler->append(new Response(200, [], json_encode(['data' => []])));
+
+        $this->memberApi->all($this->listId);
+
+        parse_str($this->history[0]['request']->getUri()->getQuery(), $queryParams);
+        $this->assertSame(['list_id' => $this->listId], $queryParams);
+    }
+
+    public function testMemberPageSendsDefaultLimitWithoutLimitOrCursor(): void
+    {
+        $this->mockHandler->append(new Response(200, [], json_encode([
+            'pagination' => ['limit' => 100, 'has_more' => false, 'next_cursor' => null],
+            'data' => [['member' => ['member_id' => 'member123']]],
+        ])));
+
+        $result = $this->memberApi->page($this->listId, MemberListQuery::create()->withState('active'));
+
+        $this->assertInstanceOf(PageResult::class, $result);
+        $this->assertSame([['member' => ['member_id' => 'member123']]], $result->items());
+        $this->assertFalse($result->hasMore());
+        $this->assertNull($result->nextCursor());
+        $this->assertNull($result->next());
+        $this->assertCount(1, $this->history);
+
+        parse_str($this->history[0]['request']->getUri()->getQuery(), $queryParams);
+        $this->assertSame(
+            ['list_id' => $this->listId, 'state' => 'active', 'limit' => '100'],
+            $queryParams,
+        );
+    }
+
+    public function testMemberPageNextKeepsQueryContextAndAddsCursor(): void
+    {
+        $query = MemberListQuery::create()
+            ->withLabel('VIP')
+            ->withOrderBy(['lastname', 'firstname'])
+            ->withLimit(1);
+
+        $this->mockHandler->append(
+            new Response(200, [], json_encode([
+                'pagination' => ['limit' => 1, 'has_more' => true, 'next_cursor' => 'opaque-cursor-1'],
+                'data' => [['member' => ['member_id' => 'member123']]],
+            ])),
+            new Response(200, [], json_encode([
+                'pagination' => ['limit' => 1, 'has_more' => false, 'next_cursor' => null],
+                'data' => [['member' => ['member_id' => 'member456']]],
+            ])),
+        );
+
+        $firstResult = $this->memberApi->page($this->listId, $query);
+        $this->assertTrue($firstResult->hasMore());
+        $this->assertSame('opaque-cursor-1', $firstResult->nextCursor());
+
+        $secondResult = $firstResult->next();
+
+        $this->assertInstanceOf(PageResult::class, $secondResult);
+        $this->assertSame([['member' => ['member_id' => 'member456']]], $secondResult->items());
+        $this->assertNull($secondResult->next());
+        $this->assertCount(2, $this->history);
+
+        parse_str($this->history[1]['request']->getUri()->getQuery(), $queryParams);
+        $this->assertSame(
+            [
+                'list_id' => $this->listId,
+                'limit' => '1',
+                'cursor' => 'opaque-cursor-1',
+                'label' => 'VIP',
+                'order_by' => 'lastname,firstname',
+            ],
+            $queryParams,
+        );
+    }
+
+    public function testCreateMemberWithLabels(): void
+    {
+        $data = [
+            'email' => 'maartje@example.net',
+            'ip' => '198.51.100.10',
+            'add_labels' => ['Customer', 'Trade fair, 2026'],
+            'remove_labels' => ['Lead'],
+        ];
+        $responseData = ['member' => ['member_id' => 'member123', 'custom_fields' => ['labels' => ['Customer']]]];
+
+        $this->executeApiTest(
+            fn() => $this->memberApi->create($this->listId, $data),
+            201,
+            $responseData,
+            'POST',
+            '/member',
+            array_merge($data, ['list_id' => $this->listId]),
+            $responseData,
+        );
     }
 }

@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace LapostaApi\Tests\Unit;
 
+use LapostaApi\Api\AutomationApi;
 use LapostaApi\Api\CampaignApi;
 use LapostaApi\Api\FieldApi;
+use LapostaApi\Api\LabelApi;
 use LapostaApi\Api\ListApi;
 use LapostaApi\Api\MemberApi;
+use LapostaApi\Api\PartnerApi;
 use LapostaApi\Api\ReportApi;
 use LapostaApi\Api\SegmentApi;
 use LapostaApi\Api\WebhookApi;
@@ -208,6 +211,42 @@ class LapostaTest extends TestCase
             $this->laposta->segmentApi(),
             'Segment API instance not initialized correctly'
         );
+        $this->assertInstanceOf(
+            LabelApi::class,
+            $this->laposta->labelApi(),
+            'Label API instance not initialized correctly'
+        );
+        $this->assertInstanceOf(
+            AutomationApi::class,
+            $this->laposta->automationApi(),
+            'Automation API instance not initialized correctly'
+        );
+        $this->assertInstanceOf(
+            PartnerApi::class,
+            $this->laposta->partnerApi(),
+            'Partner API instance not initialized correctly'
+        );
+    }
+
+    public function testAccountIdIsNullByDefault(): void
+    {
+        $this->assertNull($this->laposta->getAccountId());
+    }
+
+    public function testAccountIdCanBeSetInConstructorAndChanged(): void
+    {
+        $laposta = new Laposta('partner_key', accountId: 'wkq4mzhd2x');
+        $this->assertSame('wkq4mzhd2x', $laposta->getAccountId());
+
+        $laposta->setAccountId(' t8rnb3vy5c ');
+        $this->assertSame('t8rnb3vy5c', $laposta->getAccountId());
+
+        $laposta->setAccountId('');
+        $this->assertNull($laposta->getAccountId());
+
+        $laposta->setAccountId('t8rnb3vy5c');
+        $laposta->setAccountId(null);
+        $this->assertNull($laposta->getAccountId());
     }
 
     public function testFormsCorrectApiBaseUrl(): void

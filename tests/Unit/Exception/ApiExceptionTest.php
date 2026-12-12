@@ -357,4 +357,43 @@ class ApiExceptionTest extends TestCase
         $this->assertStringContainsString('HTTP Status: 404', $string);
         $this->assertStringContainsString('Response Body: {"error": "Not found"}', $string);
     }
+
+    /**
+     * Test the error details getter with and without details
+     */
+    public function testGetErrorDetails(): void
+    {
+        $request = $this->createMock(RequestInterface::class);
+        $details = [
+            'segments' => [['segment_id' => 'pDrp5KOD0z', 'name' => 'Customers in Utrecht']],
+            'campaigns' => [],
+            'automations' => [],
+        ];
+
+        $stream = $this->createMock(StreamInterface::class);
+        $stream->method('__toString')->willReturn(json_encode([
+            'error' => [
+                'type' => 'invalid_input',
+                'message' => 'Label is in use by a segment, campaign or automation',
+                'parameter' => 'label_id',
+                'code' => 999,
+                'details' => $details,
+            ],
+        ]));
+        $response = $this->createMock(ResponseInterface::class);
+        $response->method('getBody')->willReturn($stream);
+
+        $exception = new ApiException('Label in use', $request, $response);
+        $this->assertSame($details, $exception->getErrorDetails());
+
+        $plainStream = $this->createMock(StreamInterface::class);
+        $plainStream->method('__toString')->willReturn(json_encode([
+            'error' => ['type' => 'invalid_input', 'code' => 201, 'details' => 'not an array'],
+        ]));
+        $plainResponse = $this->createMock(ResponseInterface::class);
+        $plainResponse->method('getBody')->willReturn($plainStream);
+
+        $plainException = new ApiException('Empty', $request, $plainResponse);
+        $this->assertNull($plainException->getErrorDetails());
+    }
 }

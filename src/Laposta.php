@@ -4,10 +4,13 @@ declare(strict_types=1);
 
 namespace LapostaApi;
 
+use LapostaApi\Api\AutomationApi;
 use LapostaApi\Api\CampaignApi;
 use LapostaApi\Api\FieldApi;
+use LapostaApi\Api\LabelApi;
 use LapostaApi\Api\ListApi;
 use LapostaApi\Api\MemberApi;
+use LapostaApi\Api\PartnerApi;
 use LapostaApi\Api\ReportApi;
 use LapostaApi\Api\SegmentApi;
 use LapostaApi\Api\WebhookApi;
@@ -34,13 +37,14 @@ use Psr\Http\Message\UriFactoryInterface;
  */
 class Laposta
 {
-    public const VERSION = '2.4.0'; // Version of this package.
+    public const VERSION = '2.5.0'; // Version of this package.
 
     protected string $apiHost = 'api.laposta.nl';
     protected string $apiVersion = 'v2';
     protected string $apiProtocol = 'https';
 
     protected string $apiKey;
+    protected ?string $accountId = null;
     protected ClientInterface $httpClient;
     protected RequestFactoryInterface $requestFactory;
     protected ResponseFactoryInterface $responseFactory;
@@ -60,6 +64,8 @@ class Laposta
      * @param ?StreamFactoryInterface $streamFactory Optional: A custom stream factory.
      * @param ?UriFactoryInterface $uriFactory Optional: A custom URI factory.
      * @param bool $reuseApiInstances bool $reuseApiInstances Whether to cache API instances for reuse (default: true).
+     * @param ?string $accountId Optional: With a partner API key, the account_id of the account to work in.
+     *                           Leave null for the API key of an account.
      */
     public function __construct(
         string $apiKey,
@@ -69,8 +75,10 @@ class Laposta
         ?StreamFactoryInterface $streamFactory = null,
         ?UriFactoryInterface $uriFactory = null,
         bool $reuseApiInstances = true,
+        ?string $accountId = null,
     ) {
         $this->apiKey = $apiKey;
+        $this->setAccountId($accountId);
         $this->reuseApiInstances = $reuseApiInstances;
         $this->responseFactory = $responseFactory ?? new ResponseFactory();
         $this->streamFactory = $streamFactory ?? new StreamFactory();
@@ -101,6 +109,32 @@ class Laposta
     public function setApiKey(string $apiKey): void
     {
         $this->apiKey = $apiKey;
+    }
+
+    /**
+     * Retrieve the account id that requests with a partner API key work in.
+     *
+     * @return string|null The account id, or null when none is set.
+     */
+    public function getAccountId(): ?string
+    {
+        return $this->accountId;
+    }
+
+    /**
+     * Set the account to work in with a partner API key, by its account_id.
+     *
+     * The account id is sent as the password of the Basic authentication, so every following
+     * request works in that account. `PartnerApi::accounts()` lists the accounts of the partner
+     * and never sends it. Pass null (or an empty string) to remove it, for example when the API
+     * key belongs to an account.
+     *
+     * @param string|null $accountId The account id to set.
+     */
+    public function setAccountId(?string $accountId): void
+    {
+        $accountId = $accountId === null ? null : trim($accountId);
+        $this->accountId = $accountId === '' ? null : $accountId;
     }
 
     /**
@@ -224,6 +258,16 @@ class Laposta
     }
 
     /**
+     * Get an instance of the Automation API class.
+     *
+     * @return AutomationApi The Automation API instance.
+     */
+    public function automationApi(): AutomationApi
+    {
+        return $this->getApiInstance(AutomationApi::class);
+    }
+
+    /**
      * Get an instance of the Campaign API class.
      *
      * @return CampaignApi The Campaign API instance.
@@ -241,6 +285,16 @@ class Laposta
     public function fieldApi(): FieldApi
     {
         return $this->getApiInstance(FieldApi::class);
+    }
+
+    /**
+     * Get an instance of the Label API class.
+     *
+     * @return LabelApi The Label API instance.
+     */
+    public function labelApi(): LabelApi
+    {
+        return $this->getApiInstance(LabelApi::class);
     }
 
     /**
@@ -264,6 +318,16 @@ class Laposta
     }
 
     /**
+     * Get an instance of the Partner API class, for partner API keys.
+     *
+     * @return PartnerApi The Partner API instance.
+     */
+    public function partnerApi(): PartnerApi
+    {
+        return $this->getApiInstance(PartnerApi::class);
+    }
+
+    /**
      * Get an instance of the Report API class.
      *
      * @return ReportApi The Report API instance.
@@ -276,7 +340,7 @@ class Laposta
     /**
      * Get an instance of the Segment API class.
      *
-     * @return SegmentApi The Report API instance.
+     * @return SegmentApi The Segment API instance.
      */
     public function segmentApi(): SegmentApi
     {

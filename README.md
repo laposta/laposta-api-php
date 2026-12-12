@@ -89,6 +89,50 @@ $laposta = new LapostaApi\Laposta('your_api_key');
 $member = $laposta->memberApi()->create($listId, ['email' => 'test@example.com', 'ip' => '123.123.123.123']);
 ```
 
+## Labels ##
+
+Labels of a list are managed with the Label API. A member gets or loses labels through `add_labels` and `remove_labels`
+(arrays of label names) when it is created or updated; the member keeps its other labels.
+
+```php
+$label = $laposta->labelApi()->create($listId, ['name' => 'Customer', 'color' => 'green']);
+$laposta->memberApi()->update($listId, $memberId, ['add_labels' => ['Customer'], 'remove_labels' => ['Lead']]);
+```
+
+## Paging through listings ##
+
+`all()` returns a complete listing in one response, as it always did. For large lists, `page()` returns one page at a
+time, with the same filters and order on every page:
+
+```php
+use LapostaApi\Query\MemberListQuery;
+
+$page = $laposta->memberApi()->page($listId, MemberListQuery::create()->withLabel('Customer')->withLimit(500));
+while ($page !== null) {
+    foreach ($page->items() as $entry) {
+        echo $entry['member']['email'] . "\n";
+    }
+    $page = $page->next(); // null after the last page
+}
+```
+
+`CampaignApi::page()` and `ReportApi::page()` work the same way, with `CampaignListQuery` and `ReportListQuery`.
+
+## Partner API Keys ##
+
+A partner API key works in every account of the partner environment. List the accounts, then choose the account for
+the following requests with its `account_id`:
+
+```php
+$laposta = new LapostaApi\Laposta('your_partner_api_key');
+$accounts = $laposta->partnerApi()->accounts();
+
+$laposta->setAccountId($accounts['data'][0]['account']['account_id']);
+$lists = $laposta->listApi()->all();
+```
+
+See the [partner API documentation](https://api.laposta.nl/doc/partner/index.en.php) for the rights a key needs.
+
 ## Examples
 
 This project includes a set of real, runnable examples organized by API resource (e.g., list, campaign, member).  

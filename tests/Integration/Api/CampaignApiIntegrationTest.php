@@ -8,7 +8,9 @@ use LapostaApi\Exception\ApiException;
 use LapostaApi\Laposta;
 use LapostaApi\Query\CampaignHistoryQuery;
 use LapostaApi\Result\HistoryResult;
+use LapostaApi\Query\CampaignListQuery;
 use LapostaApi\Tests\Integration\BaseIntegrationTestCase;
+use LapostaApi\Type\CampaignStatus;
 
 class CampaignApiIntegrationTest extends BaseIntegrationTestCase
 {
@@ -308,5 +310,31 @@ class CampaignApiIntegrationTest extends BaseIntegrationTestCase
 
         // Status should be 'sending' or 'sent'
         $this->assertNotEmpty($campaignData['delivery_requested']);
+    }
+
+    public function testPageCampaigns(): void
+    {
+        $campaignId = $this->laposta->campaignApi()->create($this->createCampaignData())['campaign']['campaign_id'];
+        $this->createdCampaignId = $campaignId;
+
+        $page = $this->laposta->campaignApi()->page(
+            CampaignListQuery::create()->withStatus(CampaignStatus::DRAFT)->withLimit(1),
+        );
+
+        $this->assertLessThanOrEqual(1, count($page->items()));
+        $this->assertSame(1, $page->pagination()['limit']);
+
+        // Walk the draft campaigns until the new one shows up, within a bounded number of pages.
+        $found = false;
+        for ($i = 0; $page !== null && $i < 1000; $i++) {
+            foreach ($page->items() as $entry) {
+                if ($entry['campaign']['campaign_id'] === $campaignId) {
+                    $found = true;
+                    break 2;
+                }
+            }
+            $page = $page->next();
+        }
+        $this->assertTrue($found, 'The new draft campaign is not in the draft listing');
     }
 }

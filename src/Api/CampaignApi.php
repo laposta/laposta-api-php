@@ -8,8 +8,10 @@ use DateTimeInterface;
 use LapostaApi\Exception\ApiException;
 use LapostaApi\Exception\ClientException;
 use LapostaApi\Query\CampaignHistoryQuery;
+use LapostaApi\Query\CampaignListQuery;
 use LapostaApi\Query\CursorQueryParametersInterface;
 use LapostaApi\Result\HistoryResult;
+use LapostaApi\Result\PageResult;
 
 class CampaignApi extends BaseApi
 {
@@ -90,14 +92,52 @@ class CampaignApi extends BaseApi
     /**
      * Get all campaigns.
      *
+     * Without a query, or with a query that sets neither a limit nor a cursor, all campaigns are
+     * returned in one response. With a limit or a cursor the API returns one page, and the
+     * response also holds a `pagination` block; `page()` handles the continuation for you.
+     *
+     * @param CampaignListQuery|null $query Optional status filter and pagination.
+     *
      * @return array The data of all campaigns.
      * @throws ApiException
      * @throws ClientException
      * @throws \JsonException
      */
-    public function all(): array
+    public function all(?CampaignListQuery $query = null): array
     {
-        return $this->sendRequest('GET');
+        return $this->sendRequest(
+            'GET',
+            queryParams: $query?->toQueryParams() ?? [],
+        );
+    }
+
+    /**
+     * Get one page of the campaigns of the account.
+     *
+     * The returned `PageResult` holds the campaigns of this page in `items()` and fetches the
+     * next page, with the same status filter, with `PageResult::next()`. Without a limit in the
+     * query a page holds 100 campaigns; the maximum is 1000.
+     *
+     * @param CampaignListQuery|null $query Optional status filter and pagination.
+     *
+     * @return PageResult The page of campaigns.
+     * @throws ApiException
+     * @throws ClientException
+     * @throws \JsonException
+     */
+    public function page(?CampaignListQuery $query = null): PageResult
+    {
+        return $this->requestPage(
+            $query ?? CampaignListQuery::create(),
+            [],
+            function (CursorQueryParametersInterface $nextQuery): PageResult {
+                if (!$nextQuery instanceof CampaignListQuery) {
+                    throw new \RuntimeException('Expected a campaign listing query.');
+                }
+
+                return $this->page($nextQuery);
+            },
+        );
     }
 
     /**

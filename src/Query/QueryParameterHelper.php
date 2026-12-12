@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace LapostaApi\Query;
 
+use BackedEnum;
 use DateTimeInterface;
 use InvalidArgumentException;
 use LapostaApi\Type\SortOrder;
@@ -56,6 +57,33 @@ final class QueryParameterHelper
         } catch (ValueError $e) {
             throw new InvalidArgumentException($parameter . ' must be asc or desc.', previous: $e);
         }
+    }
+
+    /**
+     * Normalize a value of a string-backed enum from the enum case or its string value.
+     *
+     * String values are trimmed and lowercased before the lookup.
+     *
+     * @template T of BackedEnum
+     * @param class-string<T> $enumClass
+     * @return T
+     */
+    public static function enumValue(BackedEnum|string $value, string $enumClass, string $parameter): BackedEnum
+    {
+        if ($value instanceof $enumClass) {
+            return $value;
+        }
+
+        $case = is_string($value) ? $enumClass::tryFrom(strtolower(trim($value))) : null;
+        if ($case === null) {
+            $allowed = implode(', ', array_map(
+                static fn(BackedEnum $case): string => (string)$case->value,
+                $enumClass::cases(),
+            ));
+            throw new InvalidArgumentException($parameter . ' must be one of: ' . $allowed . '.');
+        }
+
+        return $case;
     }
 
     /**

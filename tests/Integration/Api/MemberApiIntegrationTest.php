@@ -6,7 +6,9 @@ namespace LapostaApi\Tests\Integration\Api;
 
 use LapostaApi\Exception\ApiException;
 use LapostaApi\Query\MemberHistoryQuery;
+use LapostaApi\Query\MemberListQuery;
 use LapostaApi\Result\HistoryResult;
+use LapostaApi\Type\SortOrder;
 use LapostaApi\Tests\Integration\BaseIntegrationTestCase;
 
 class MemberApiIntegrationTest extends BaseIntegrationTestCase
@@ -217,5 +219,55 @@ class MemberApiIntegrationTest extends BaseIntegrationTestCase
             }
         }
         $this->assertTrue($found, 'Created member not found in all members response.');
+    }
+
+    public function testPageMembersWithSearch(): void
+    {
+        $token = strtolower($this->generateRandomString(10));
+        $memberIds = [];
+
+        try {
+            foreach (['a', 'b', 'c'] as $prefix) {
+                $created = $this->laposta->memberApi()->create(self::$listIdForTests, [
+                    'email' => "page-$prefix-$token@example.com",
+                    'ip' => '198.51.100.10',
+                ]);
+                $memberIds[] = $created['member']['member_id'];
+            }
+
+            $query = MemberListQuery::create()
+                ->withSearch($token)
+                ->withOrderBy('email')
+                ->withOrder(SortOrder::DESC)
+                ->withLimit(2);
+
+            $firstPage = $this->laposta->memberApi()->page(self::$listIdForTests, $query);
+            $this->assertCount(2, $firstPage->items());
+            $this->assertTrue($firstPage->hasMore());
+            $this->assertNotNull($firstPage->nextCursor());
+
+            $secondPage = $firstPage->next();
+            $this->assertNotNull($secondPage);
+            $this->assertCount(1, $secondPage->items());
+            $this->assertFalse($secondPage->hasMore());
+            $this->assertNull($secondPage->next());
+
+            $emails = array_map(
+                static fn(array $entry): string => $entry['member']['email'],
+                array_merge($firstPage->items(), $secondPage->items()),
+            );
+            $this->assertSame(
+                ["page-c-$token@example.com", "page-b-$token@example.com", "page-a-$token@example.com"],
+                $emails,
+            );
+        } finally {
+            foreach ($memberIds as $memberId) {
+                try {
+                    $this->laposta->memberApi()->delete(self::$listIdForTests, $memberId);
+                } catch (ApiException $e) {
+                    fwrite(STDERR, 'Cleanup error (member): ' . $e->getMessage() . "\n");
+                }
+            }
+        }
     }
 }

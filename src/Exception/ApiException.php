@@ -134,6 +134,18 @@ class ApiException extends LapostaException
 
 
     /**
+     * Returns the error details if available
+     *
+     * Some errors carry more information in `error.details`, for example where a label is still
+     * in use when deleting it, or what is wrong when an automation cannot be started.
+     */
+    public function getErrorDetails(): ?array
+    {
+        $details = $this->getResponseData()['error']['details'] ?? null;
+        return is_array($details) ? $details : null;
+    }
+
+    /**
      * Returns a readable representation of the exception
      */
     public function __toString(): string
