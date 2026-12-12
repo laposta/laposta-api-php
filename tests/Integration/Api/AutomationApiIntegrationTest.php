@@ -30,6 +30,8 @@ class AutomationApiIntegrationTest extends BaseIntegrationTestCase
     {
         foreach (AutomationStatus::cases() as $status) {
             $response = $this->laposta->automationApi()->all($status);
+            $this->assertArrayHasKey('data', $response);
+            $this->assertIsArray($response['data']);
             foreach ($response['data'] as $entry) {
                 $this->assertSame($status->value, $entry['automation']['status']);
             }
